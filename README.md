@@ -174,7 +174,7 @@ xunlong_orangepi-r1-plus xunlong_orangepi-r1-plus-lts
 
 ### 高质量（付费）中转站
 
-[LiBwrt-Ai](https://api.zipimg.cn/register?aff=FFPS3UMJ8HJD)
+[Krill-Code](https://www.krill-code.com/register?invite=959NHQCZGT)
 
 ## 相关仓库与工具
 
