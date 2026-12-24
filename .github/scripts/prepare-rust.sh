@@ -10,6 +10,17 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPORT_DIR="${GITHUB_WORKSPACE:-$PWD}/build-reports"
 mkdir -p "$REPORT_DIR"
 
+# 2026-12 上游把 Rust 从 packages feed 迁入主线（include/rust-values.mk + tools/rust），
+# feeds/packages/lang/rust 已不存在。此时不需要也不应该再注入 feed 预编译产物：
+# 主线 toolchain 默认 RUST_TOOLCHAIN_PREBUILT=y，由 tools/rust 自行拉取与源码版本一致的
+# rustc/cargo/rust-std，target 侧 libstd-rust 仍按原方式构建。
+if [ ! -f "$RUST_MAKEFILE" ] && [ -f "$PWD/include/rust-values.mk" ]; then
+	echo "rust moved to core tree (include/rust-values.mk + tools/rust), skip feed injection"
+	printf 'Rust: provided by core tools/rust (RUST_TOOLCHAIN_PREBUILT)\n' \
+		> "$REPORT_DIR/rust-toolchain.txt"
+	exit 0
+fi
+
 # Ask the feed for its target triple so CI and OpenWrt use the same mapping.
 RUST_TARGET=$(make --no-print-directory -s -f - TOPDIR="$PWD" ci-rust-target <<'MAKE'
 include $(TOPDIR)/rules.mk
