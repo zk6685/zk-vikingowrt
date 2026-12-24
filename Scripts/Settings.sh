@@ -11,6 +11,19 @@ find ./feeds/luci/modules/luci-mod-system/ -type f -name "flash.js" -exec sed -i
 #添加编译日期标识
 find ./feeds/luci/modules/luci-mod-status/ -type f -name "10_system.js" -exec sed -i "s/(\(luciversion || ''\))/(\1) + (' \/ $WRT_MARK-$WRT_DATE')/g" {} +
 
+#兼容 2026-12 上游 Rust 迁移: feeds/packages/lang/rust 已并入主线, 改为 include/rust-package.mk
+#pon_userspace 的 Rust 包仍按旧路径 include, 不修会直接 "No rule to make target .../rust-package.mk"
+if [ ! -f "./feeds/packages/lang/rust/rust-package.mk" ] && [ -f "./include/rust-package.mk" ]; then
+	while IFS= read -r rust_mk; do
+		sed -i 's#\$(TOPDIR)/feeds/packages/lang/rust/rust-package.mk#$(INCLUDE_DIR)/rust-package.mk#g' "$rust_mk"
+		#新 rust-package.mk 自行把 libstd-rust 加进 PKG_BUILD_DEPENDS, 旧的 rust/host 依赖已不存在
+		sed -i '/^PKG_BUILD_DEPENDS:[[:space:]]*=[[:space:]]*rust\/host[[:space:]]*$/d' "$rust_mk"
+		grep -q 'include \$(INCLUDE_DIR)/rust-package.mk' "$rust_mk" ||
+			{ echo "ERROR: failed to patch rust include in $rust_mk"; exit 1; }
+		echo "rust include patched: $rust_mk"
+	done < <(grep -rl 'feeds/packages/lang/rust/rust-package.mk' feeds 2>/dev/null || true)
+fi
+
 #修改默认WIFI账号密码
 WIFI_UC="./package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc"
 ROUTER_TOOL="./package/emortal/luci-app-router-tool/root/etc/config/router-tool"
