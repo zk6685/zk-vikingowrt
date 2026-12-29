@@ -1,0 +1,11 @@
+'use strict';'require baseclass';'require wifiroam.common as wr';var CHUNK=36864,LIMIT=6*1024*1024;function check(reply){if(!reply||!reply.ok)throw new Error(reply&&reply.error||'sync');}
+function read(revision,active){var rev=revision||'',live,parts=[],size=0,until=Date.now()+24000;function next(){if(!active())throw new Error('cancelled');var part=parts.length;return wr.call('get_topomap',{rev:rev,part:part}).then(function(reply){if(reply&&reply.pending&&!part&&Date.now()<until)
+return new Promise(function(resolve){window.setTimeout(resolve,300);}).then(next);check(reply);if(!reply.rev||(part&&rev!==reply.rev))throw new Error('changed');if(reply.unchanged){if(part||!rev||reply.rev!==rev)throw new Error('changed');return{rev:rev,live:reply.live,unchanged:true};}
+if(!part)live=reply.live;rev=reply.rev;if(part!==reply.part||typeof reply.data!=='string'||reply.data.length>49152)
+throw new Error('part');var raw=atob(reply.data),bytes=new Uint8Array(raw.length);size+=bytes.length;if(size>LIMIT||(reply.more&&bytes.length!==CHUNK))throw new Error('part');for(var i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);parts.push(bytes);if(reply.more)return next();return new Blob(parts).text().then(function(text){return{rev:rev,live:live,document:text?JSON.parse(text):null};});});}
+return next();}
+function write(rev,text,active){var bytes=new TextEncoder().encode(text);if(!rev||bytes.length>LIMIT)throw new Error('size');var id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);function next(part){if(!active())throw new Error('cancelled');var start=part*CHUNK,end=Math.min(bytes.length,start+CHUNK);var more=end<bytes.length,data='';for(var i=start;i<end;i+=4096)
+data+=String.fromCharCode.apply(null,bytes.subarray(i,Math.min(i+4096,end)));return wr.call('set_topomap',{rev:rev,part:part,more:more,upload:id,data:btoa(data),}).then(function(reply){check(reply);if(more){if(!reply.more)throw new Error('part');return next(part+1);}
+if(!reply.rev)throw new Error('write');return reply.rev;});}
+return next(0);}
+return baseclass.extend({read:read,write:write});

@@ -1,0 +1,56 @@
+{
+  "luci-app-wifiroam": {
+    "description": "Grant access to wifiroam seamless roaming management",
+    "read": {
+      "ubus": {
+        "wifiroam": [
+          "status",
+          "topology",
+          "get_topomap",
+          "device_history",
+          "client_detail",
+          "get_roam",
+          "precheck",
+          "discover",
+          "roam_log",
+          "ban_list",
+          "offload_status",
+          "get_wds",
+          "get_wifi",
+          "get_guest"
+        ],
+        "service": [
+          "list"
+        ]
+      },
+      "rc": [
+        "list"
+      ]
+    },
+    "write": {
+      "ubus": {
+        "wifiroam": [
+          "set_topomap",
+          "set_alias",
+          "set_pin",
+          "ungroup_device",
+          "set_role",
+          "set_roam",
+          "pair",
+          "unpair",
+          "set_ban",
+          "ban_set",
+          "ban_del",
+          "set_offload",
+          "set_wds",
+          "set_wifi",
+          "set_guest",
+          "wake"
+        ]
+      },
+      "rc": [
+        "init"
+      ]
+    }
+  }
+}

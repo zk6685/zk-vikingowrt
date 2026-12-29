@@ -1,0 +1,38 @@
+#!/bin/sh /etc/rc.common
+# netifd starts at S20. Quarantine both managed downlinks before S99;
+# neither a wired nor a wireless forwarding lease survives a reboot.
+START=18
+
+quarantine() {
+	local sid="$1" role="$2" dev="$3" action="$4"
+	[ "$(uci -q get wireless.$sid.wifiroam_backhaul)" = 1 ] || return 0
+	[ "$(uci -q get wireless.$sid.wr_parent)" = "$role" ] || return 0
+	[ "$(uci -q get wireless.$sid.mode)" = ap ] || return 0
+	[ "$(uci -q get wireless.$sid.ifname)" = "$dev" ] || return 0
+	if [ "$action" != boot ]; then
+		ip link set dev "$dev" down 2>/dev/null || :
+	fi
+	[ "$(uci -q get wireless.$sid.disabled)" != 1 ] || return 0
+	uci -q set wireless.$sid.disabled=1 || return 1
+	changed=1
+}
+
+start() {
+	local changed=0 failed=0
+	quarantine wr_wds wired wr-wds "$1" || failed=1
+	quarantine wr_relay relay wr-relay "$1" || failed=1
+	if [ "$changed" = 1 ]; then
+		if uci -q commit wireless; then
+			[ "$1" = boot ] || /sbin/wifi reload
+		else
+			failed=1
+		fi
+	fi
+	if [ "$failed" = 1 ]; then
+		logger -t wifiroam 'WDS: failed to disable managed downlink'
+		return 1
+	fi
+}
+boot() {
+	start boot
+}

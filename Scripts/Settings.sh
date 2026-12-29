@@ -56,18 +56,29 @@ for file in "$ROUTER_TOOL" "$WIFI_UC"; do
 	[ -f "$file" ] && sed -i "s/ssid '.*'/ssid '$WRT_SSID'/g; s/key '.*'/key '$WRT_WORD'/g" "$file"
 done
 
-#Wi-Fi 漫游组网: 使用私有 feed zwmesh 提供的 wifiroam(802.11k/v/r 漫游协调、拓扑可视化、无线回程)
-#与 luci-app-wifiroam(漫游参数/拓扑图/回程与访客网络界面)。feed 在 Update Feeds 步骤按 ZW_MESH_TOKEN 注入,
-#feeds install 已把包链接到 package/feeds/zwmesh/; 这里只负责让两个包真正进 .config。
-#未注入时只告警, 不打断其他 target 的构建。
+#Wi-Fi 漫游组网: wifiroam(802.11k/v/r 漫游协调、拓扑采集、WDS 回程) 与 luci-app-wifiroam 界面。
+#包文件用作者 1823774778 分享的 apk 内容重打包，放在本仓库 Custom/ 下（files-only 包，PKGARCH:=all）。
+#私有 zwmesh feed 已不再需要，避免依赖 ZW_MESH_TOKEN。
 if [[ "${WRT_TARGET^^}" == *AIROHA* ]]; then
-	if [ -d "package/feeds/zwmesh/wifiroam" ] && [ -d "package/feeds/zwmesh/luci-app-wifiroam" ]; then
-		echo "CONFIG_PACKAGE_wifiroam=y" >> ./.config
-		echo "CONFIG_PACKAGE_luci-app-wifiroam=y" >> ./.config
-		echo "wifiroam enabled via zwmesh feed"
-	else
-		echo "WARNING: zwmesh feed 未安装(缺 ZW_MESH_TOKEN?), 本次固件不含 wifiroam"
-	fi
+	for pkg in wifiroam luci-app-wifiroam; do
+		rm -rf "package/$pkg"
+		if [ -f "$GITHUB_WORKSPACE/Custom/$pkg/Makefile" ]; then
+			cp -R "$GITHUB_WORKSPACE/Custom/$pkg" "package/$pkg"
+			echo "wifiroam package installed: package/$pkg"
+		else
+			echo "ERROR: $GITHUB_WORKSPACE/Custom/$pkg 不存在"; exit 1
+		fi
+	done
+	{
+		echo "CONFIG_PACKAGE_wifiroam=y"
+		echo "CONFIG_PACKAGE_luci-app-wifiroam=y"
+		echo "CONFIG_PACKAGE_ucode-mod-socket=y"
+		echo "CONFIG_PACKAGE_ucode-mod-ubus=y"
+		echo "CONFIG_PACKAGE_ucode-mod-uloop=y"
+		echo "CONFIG_PACKAGE_ucode-mod-uci=y"
+		echo "CONFIG_PACKAGE_ucode-mod-digest=y"
+	} >> ./.config
+	echo "wifiroam config appended"
 fi
 
 CFG_FILE="./package/base-files/files/bin/config_generate"

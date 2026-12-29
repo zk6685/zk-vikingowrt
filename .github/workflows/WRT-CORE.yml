@@ -172,29 +172,8 @@ jobs:
           echo "restored build cache: ${{steps.cache-restore.outputs.cache-matched-key}}"
 
       - name: Update Feeds
-        env:
-          ZW_MESH_TOKEN: ${{ secrets.ZW_MESH_TOKEN }}
         run: |
           cd ./wrt/
-
-          # Wi-Fi 漫游组网插件 wifiroam / luci-app-wifiroam 来自私有 feed 1823774778/zwmesh。
-          # 私有仓库匿名 clone 会要求输入用户名，这里用只读 token 走 insteadOf，只影响这一个仓库。
-          # 自定义 feed 必须在 update/install 之前写进 feeds.conf.default，否则索引不生成、后面 install 静默跳过。
-          if [ -n "${ZW_MESH_TOKEN:-}" ]; then
-            case "${WRT_CONFIG^^}" in
-              *AIROHA*)
-                echo "::add-mask::$ZW_MESH_TOKEN"
-                git config --global \
-                  url."https://x-access-token:${ZW_MESH_TOKEN}@github.com/1823774778/zwmesh.git".insteadOf \
-                  "https://github.com/1823774778/zwmesh.git"
-                grep -q '^src-git zwmesh ' feeds.conf.default || \
-                  echo 'src-git zwmesh https://github.com/1823774778/zwmesh.git;main' >> feeds.conf.default
-                echo "zwmesh feed enabled"
-                ;;
-            esac
-          else
-            echo "ZW_MESH_TOKEN 未配置，不加载 zwmesh feed（本次固件不含 wifiroam）"
-          fi
 
           ./scripts/feeds update -a
           ./scripts/feeds install -a
@@ -229,16 +208,9 @@ jobs:
           echo "CONFIG_BUSYBOX_CONFIG_DEVMEM=y" >> .config
 
       - name: Verify wifiroam packages
-        env:
-          ZW_MESH_TOKEN: ${{ secrets.ZW_MESH_TOKEN }}
         run: |
-          # defconfig 之后确认两个包真的落进 .config：feed 注入漏了或依赖被丢弃时这里直接失败，
-          # 不给"构建成功但固件里没插件"的假结果。
+          # defconfig 之后确认 wifiroam / luci-app-wifiroam 真的进 .config，避免"构建成功但固件里没插件"。
           cd ./wrt/
-          if [ -z "${ZW_MESH_TOKEN:-}" ]; then
-            echo "未配置 ZW_MESH_TOKEN，跳过 wifiroam 校验（本次固件不含该插件）"
-            exit 0
-          fi
           case "${WRT_CONFIG^^}" in
             *AIROHA*) ;;
             *) echo "非 AIROHA target，跳过 wifiroam 校验"; exit 0 ;;
@@ -250,15 +222,18 @@ jobs:
           if [ -n "$missing" ]; then
             for pkg in $missing; do
               echo "=== 诊断：$pkg 未进入 .config ==="
-              pkg_dir="$(find package -maxdepth 4 -type d -name "$pkg" 2>/dev/null | head -n 1)"
-              echo "路径：${pkg_dir:-未找到（feed 未安装）}"
-              if [ -n "$pkg_dir" ]; then sed -n '/^  DEPENDS:=/p' "$pkg_dir/Makefile"; fi
+              pkg_dir="$(find package -maxdepth 2 -type d -name "$pkg" 2>/dev/null | head -n 1)"
+              echo "路径：${pkg_dir:-未找到（Settings.sh 未拷入 package/）}"
+              [ -n "$pkg_dir" ] && sed -n '/^  DEPENDS:=/,+2p' "$pkg_dir/Makefile"
               grep -A 20 "^config PACKAGE_${pkg}$" tmp/.config-package.in 2>/dev/null | head -n 20 || \
                 echo "Kconfig 中没有 PACKAGE_${pkg} 符号，说明该包未被扫描到"
             done
             echo "Error: wifiroam 未编进固件:$missing" >&2
             exit 1
           fi
+          for mod in ucode-mod-socket ucode-mod-ubus ucode-mod-uloop ucode-mod-uci ucode-mod-digest; do
+            grep -q "^CONFIG_PACKAGE_${mod}=y$" .config || echo "::warning::$mod 未启用，wifiroamd 运行时会缺 ucode 模块"
+          done
           echo "wifiroam / luci-app-wifiroam 已进入 .config"
 
       - name: Prepare Rust Toolchain
