@@ -186,6 +186,29 @@ jobs:
           $GITHUB_WORKSPACE/Scripts/Handles.sh
           $GITHUB_WORKSPACE/.github/scripts/prepare-i2c-tools.sh
 
+      - name: Fetch wifiroam packages (optional)
+        env:
+          ZW_MESH_TOKEN: ${{ secrets.ZW_MESH_TOKEN }}
+        run: |
+          # zwmesh(1823774778/zwmesh) 是私有 feed, 只有 wifiroam / luci-app-wifiroam 两个包需要。
+          # 未配置 ZW_MESH_TOKEN 时跳过, 由 Settings.sh 决定是否把包并入 package/ 并写入配置。
+          if [ -z "${ZW_MESH_TOKEN:-}" ]; then
+            echo "ZW_MESH_TOKEN 未配置, 跳过 wifiroam / luci-app-wifiroam"
+            exit 0
+          fi
+          rm -rf "$GITHUB_WORKSPACE/zwmesh"
+          for attempt in 1 2 3; do
+            if git clone --depth 1 --filter=blob:none --sparse -b main \
+              "https://x-access-token:${ZW_MESH_TOKEN}@github.com/1823774778/zwmesh.git" \
+              "$GITHUB_WORKSPACE/zwmesh"; then
+              break
+            fi
+            [ "$attempt" -eq 3 ] && { echo "clone zwmesh failed"; exit 1; }
+            sleep $((attempt * 5))
+          done
+          git -C "$GITHUB_WORKSPACE/zwmesh" sparse-checkout set wifiroam luci-app-wifiroam
+          ls -1 "$GITHUB_WORKSPACE/zwmesh"
+
       - name: Custom Settings
         run: |
           cd ./wrt/

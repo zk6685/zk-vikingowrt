@@ -41,6 +41,26 @@ for file in "$ROUTER_TOOL" "$WIFI_UC"; do
 	[ -f "$file" ] && sed -i "s/ssid '.*'/ssid '$WRT_SSID'/g; s/key '.*'/key '$WRT_WORD'/g" "$file"
 done
 
+#Wi-Fi 漫游组网: 移植私有 feed zwmesh 的 wifiroam(802.11k/v/r 漫游协调、拓扑可视化、无线回程) 与
+#luci-app-wifiroam(配置界面: 漫游参数、拓扑图、回程与访客网络)。
+#源码由工作流 "Fetch wifiroam packages" 检出到 $GITHUB_WORKSPACE/zwmesh; 该仓库为私有, 需要 secret ZW_MESH_TOKEN。
+#未检出时不报错(仅告警), 避免没有 token 的环境整轮构建被打断。
+if [[ "${WRT_TARGET^^}" == *AIROHA* ]]; then
+	ZW_DIR="${GITHUB_WORKSPACE:-$PWD}/zwmesh"
+	if [ -f "$ZW_DIR/wifiroam/Makefile" ] && [ -f "$ZW_DIR/luci-app-wifiroam/Makefile" ]; then
+		for pkg in wifiroam luci-app-wifiroam; do
+			rm -rf "package/$pkg"
+			cp -R "$ZW_DIR/$pkg" "package/$pkg"
+			echo "wifiroam installed: package/$pkg"
+		done
+		echo "CONFIG_PACKAGE_wifiroam=y" >> ./.config
+		echo "CONFIG_PACKAGE_luci-app-wifiroam=y" >> ./.config
+		echo "wifiroam config enabled"
+	else
+		echo "WARNING: zwmesh 未检出(缺 ZW_MESH_TOKEN?), 本次不集成 wifiroam / luci-app-wifiroam"
+	fi
+fi
+
 CFG_FILE="./package/base-files/files/bin/config_generate"
 #修改默认IP地址
 sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" $CFG_FILE
