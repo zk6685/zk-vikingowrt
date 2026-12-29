@@ -79,6 +79,11 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
+          # runner 内没有 systemd bus，full-upgrade 装上 php8.5-fpm 时 postinst 重启服务会失败并让 dpkg 返回 100。
+          # 用 policy-rc.d 拒绝一切服务自启动，让这类包只安装不启动。
+          printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d >/dev/null
+          sudo chmod 0755 /usr/sbin/policy-rc.d
+
           sudo apt-get -yqq purge firefox
           sudo apt-get -yqq update
           sudo apt-get -yqq full-upgrade
