@@ -29,8 +29,11 @@ if [ ! -f "./feeds/packages/lang/rust/rust-package.mk" ] && [ -f "./include/rust
 	while IFS= read -r rust_mk; do
 		if grep -q 'RUST_ARCH_DEPENDS' "$rust_mk"; then
 			sed -i 's/\$(RUST_ARCH_DEPENDS)/$(RUST_PKG_DEPENDS)/g' "$rust_mk"
-			grep -q 'DEPENDS:=\$(RUST_PKG_DEPENDS)' "$rust_mk" ||
-				{ echo "ERROR: failed to switch RUST_ARCH_DEPENDS in $rust_mk"; exit 1; }
+			#DEPENDS 行可能形如 "DEPENDS:=+python3 $(RUST_ARCH_DEPENDS)"，只校验替换结果，不假定写法
+			if grep -q 'RUST_ARCH_DEPENDS' "$rust_mk" || ! grep -q 'RUST_PKG_DEPENDS' "$rust_mk"; then
+				echo "ERROR: failed to switch RUST_ARCH_DEPENDS in $rust_mk"
+				exit 1
+			fi
 			echo "rust depends patched: $rust_mk"
 		fi
 	done < <(grep -rl 'RUST_ARCH_DEPENDS' feeds 2>/dev/null || true)
