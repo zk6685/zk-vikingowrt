@@ -22,6 +22,16 @@ if [ ! -f "./feeds/packages/lang/rust/rust-package.mk" ] && [ -f "./include/rust
 			{ echo "ERROR: failed to patch rust include in $rust_mk"; exit 1; }
 		echo "rust include patched: $rust_mk"
 	done < <(grep -rl 'feeds/packages/lang/rust/rust-package.mk' feeds 2>/dev/null || true)
+
+	#新 rust-package.mk 默认给 cargo 加 --offline, 要求包自带 vendor 目录;
+	#pon_userspace 的 Rust 包没有 vendor, 会报 "no matching package named `xxx` found"。
+	#恢复旧的联网取 crate 行为(与 24.10 的 rust-package.mk 一致: CARGO_PKG_ARGS 为空)
+	if grep -q '^CARGO_PKG_ARGS = \$(if \$(PKG_SKIP_DOWNLOAD),,--offline)$' ./include/rust-package.mk; then
+		sed -i 's|^CARGO_PKG_ARGS = \$(if \$(PKG_SKIP_DOWNLOAD),,--offline)$|CARGO_PKG_ARGS =|' ./include/rust-package.mk
+		grep -q '^CARGO_PKG_ARGS =$' ./include/rust-package.mk ||
+			{ echo "ERROR: failed to drop cargo --offline"; exit 1; }
+		echo "rust-package.mk: dropped forced --offline"
+	fi
 fi
 
 #修改默认WIFI账号密码
