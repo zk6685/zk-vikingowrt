@@ -23,6 +23,18 @@ if [ ! -f "./feeds/packages/lang/rust/rust-package.mk" ] && [ -f "./include/rust
 		echo "rust include patched: $rust_mk"
 	done < <(grep -rl 'feeds/packages/lang/rust/rust-package.mk' feeds 2>/dev/null || true)
 
+	#新机制: 动态链接 libstd-<hash>.so, 运行时依赖必须声明 libstd-rust, 否则打包阶段报
+	#"Package airoha-pond is missing dependencies for the following libraries: libstd-xxxx.so"。
+	#新 rust-values.mk 提供了 RUST_PKG_DEPENDS(含 RUST_ARCH_DEPENDS 与 libstd-rust), 直接替换旧的 RUST_ARCH_DEPENDS。
+	while IFS= read -r rust_mk; do
+		if grep -q 'RUST_ARCH_DEPENDS' "$rust_mk"; then
+			sed -i 's/\$(RUST_ARCH_DEPENDS)/$(RUST_PKG_DEPENDS)/g' "$rust_mk"
+			grep -q 'DEPENDS:=\$(RUST_PKG_DEPENDS)' "$rust_mk" ||
+				{ echo "ERROR: failed to switch RUST_ARCH_DEPENDS in $rust_mk"; exit 1; }
+			echo "rust depends patched: $rust_mk"
+		fi
+	done < <(grep -rl 'RUST_ARCH_DEPENDS' feeds 2>/dev/null || true)
+
 	#新 rust-package.mk 默认给 cargo 加 --offline, 要求包自带 vendor 目录;
 	#pon_userspace 的 Rust 包没有 vendor, 会报 "no matching package named `xxx` found"。
 	#恢复旧的联网取 crate 行为(与 24.10 的 rust-package.mk 一致: CARGO_PKG_ARGS 为空)
