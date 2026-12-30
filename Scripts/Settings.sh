@@ -21,7 +21,7 @@ if [ ! -f "./feeds/packages/lang/rust/rust-package.mk" ] && [ -f "./include/rust
 		grep -q 'include \$(INCLUDE_DIR)/rust-package.mk' "$rust_mk" ||
 			{ echo "ERROR: failed to patch rust include in $rust_mk"; exit 1; }
 		echo "rust include patched: $rust_mk"
-	done < <(grep -rl 'feeds/packages/lang/rust/rust-package.mk' feeds 2>/dev/null || true)
+	done < <(grep -rl 'feeds/packages/lang/rust/rust-package.mk' package feeds 2>/dev/null || true)
 
 	#新机制: 动态链接 libstd-<hash>.so, 运行时依赖必须声明 libstd-rust, 否则打包阶段报
 	#"Package airoha-pond is missing dependencies for the following libraries: libstd-xxxx.so"。
@@ -36,7 +36,7 @@ if [ ! -f "./feeds/packages/lang/rust/rust-package.mk" ] && [ -f "./include/rust
 			fi
 			echo "rust depends patched: $rust_mk"
 		fi
-	done < <(grep -rl 'RUST_ARCH_DEPENDS' feeds 2>/dev/null || true)
+	done < <(grep -rl 'RUST_ARCH_DEPENDS' package feeds 2>/dev/null || true)
 
 	#新 rust-package.mk 默认给 cargo 加 --offline, 要求包自带 vendor 目录;
 	#pon_userspace 的 Rust 包没有 vendor, 会报 "no matching package named `xxx` found"。
@@ -47,6 +47,16 @@ if [ ! -f "./feeds/packages/lang/rust/rust-package.mk" ] && [ -f "./include/rust
 			{ echo "ERROR: failed to drop cargo --offline"; exit 1; }
 		echo "rust-package.mk: dropped forced --offline"
 	fi
+
+	#收尾校验: package/ 与 feeds/ 里不允许再有指向旧 rust-package.mk 的 include,
+	#否则会在编译阶段才报 "No rule to make target .../feeds/packages/lang/rust/rust-package.mk"
+	leftover="$(grep -rl 'feeds/packages/lang/rust/rust-package.mk' package feeds 2>/dev/null || true)"
+	if [ -n "$leftover" ]; then
+		echo "ERROR: 仍有包引用已移除的 rust-package.mk 路径:"
+		echo "$leftover"
+		exit 1
+	fi
+	echo "rust migration check passed: no stale feeds/packages/lang/rust includes"
 fi
 
 #修改默认WIFI账号密码
