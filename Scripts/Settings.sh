@@ -27,6 +27,11 @@ if [ ! -f "./feeds/packages/lang/rust/rust-package.mk" ] && [ -f "./include/rust
 	#"Package airoha-pond is missing dependencies for the following libraries: libstd-xxxx.so"。
 	#新 rust-values.mk 提供了 RUST_PKG_DEPENDS(含 RUST_ARCH_DEPENDS 与 libstd-rust), 直接替换旧的 RUST_ARCH_DEPENDS。
 	while IFS= read -r rust_mk; do
+		#libstd-rust 自身不能替换: 新的 RUST_PKG_DEPENDS 含 "+RUST_PREFER_DYNAMIC:libstd-rust",
+		#套到 libstd-rust 自己身上就是自依赖, prepare-tmpinfo 展开依赖图会失控 OOM(表现为 "Killed" -> exit 143)
+		case "$rust_mk" in
+			*/libstd-rust/*) continue ;;
+		esac
 		if grep -q 'RUST_ARCH_DEPENDS' "$rust_mk"; then
 			sed -i 's/\$(RUST_ARCH_DEPENDS)/$(RUST_PKG_DEPENDS)/g' "$rust_mk"
 			#DEPENDS 行可能形如 "DEPENDS:=+python3 $(RUST_ARCH_DEPENDS)"，只校验替换结果，不假定写法
@@ -54,6 +59,10 @@ if [ ! -f "./feeds/packages/lang/rust/rust-package.mk" ] && [ -f "./include/rust
 	if [ -n "$leftover" ]; then
 		echo "ERROR: 仍有包引用已移除的 rust-package.mk 路径:"
 		echo "$leftover"
+		exit 1
+	fi
+	if grep -q 'RUST_PKG_DEPENDS' package/libs/libstd-rust/Makefile 2>/dev/null; then
+		echo "ERROR: libstd-rust 被错误改写为 RUST_PKG_DEPENDS(自依赖)"
 		exit 1
 	fi
 	echo "rust migration check passed: no stale feeds/packages/lang/rust includes"
